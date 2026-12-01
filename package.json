@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "license": "MIT",
   "private": true,
+  "engines": {
+    "node": "26.x"
+  },
   "scripts": {
     "dev": "pnpm --filter @drivebeats/web dev",
     "build": "pnpm --filter @drivebeats/web build",

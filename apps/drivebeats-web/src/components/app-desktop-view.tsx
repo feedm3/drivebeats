@@ -9,45 +9,40 @@ import type { FolderEntry, TrackCollection } from "@/types";
 interface AppDesktopViewProps {
   activeCollection: TrackCollection | null;
   activePlaylistId: string | null;
-  activeView: "files" | "playlist";
   currentFolderId: string;
   fileSearchResetKey: number;
   folderStack: FolderEntry[];
   onFolderNavigate: (folderStack: FolderEntry[]) => void;
-  onSelectFolder: (path: FolderEntry[]) => void;
   onSelectPlaylist: (id: string) => void;
 }
 
 export function AppDesktopView({
   activeCollection,
   activePlaylistId,
-  activeView,
   currentFolderId,
   fileSearchResetKey,
   folderStack,
   onFolderNavigate,
-  onSelectFolder,
   onSelectPlaylist,
 }: AppDesktopViewProps) {
   const sidebar = (
     <FolderTree
       selectedFolderId={activePlaylistId ? null : currentFolderId}
-      onSelectFolder={onSelectFolder}
+      onSelectFolder={onFolderNavigate}
       activePlaylistId={activePlaylistId}
       onSelectPlaylist={onSelectPlaylist}
     />
   );
 
-  const desktopMainContent =
-    activeView === "playlist" && activeCollection ? (
-      <PlaylistView collection={activeCollection} />
-    ) : (
-      <FileBrowser
-        key={fileSearchResetKey}
-        externalFolderStack={folderStack}
-        onFolderNavigate={onFolderNavigate}
-      />
-    );
+  const desktopMainContent = activeCollection ? (
+    <PlaylistView collection={activeCollection} />
+  ) : (
+    <FileBrowser
+      key={fileSearchResetKey}
+      externalFolderStack={folderStack}
+      onFolderNavigate={onFolderNavigate}
+    />
+  );
 
   return (
     <div className="h-full">

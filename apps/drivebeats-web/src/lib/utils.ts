@@ -44,5 +44,7 @@ export function getHistoryStateWithFolderStack(
     ...(window.history.state ?? {}),
     folderStack,
     activePlaylistId,
+    playlistList: false,
+    fromPlaylistList: false,
   };
 }

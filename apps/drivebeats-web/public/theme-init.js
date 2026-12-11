@@ -1,5 +1,8 @@
 (() => {
-  var t = localStorage.getItem("theme");
+  var t;
+  try {
+    t = localStorage.getItem("theme");
+  } catch (_e) {}
   var d =
     t === "dark" ||
     (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);

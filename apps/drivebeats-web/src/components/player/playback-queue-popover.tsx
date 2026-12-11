@@ -16,6 +16,9 @@ import { cn } from "@/lib/utils";
 import { usePlayerStore } from "@/stores/player-store";
 import type { DriveFile } from "@/types";
 
+const PAGE_SIZE = 50;
+const UPCOMING_PREVIEW = 20;
+
 type SessionQueueTrack = ReturnType<typeof getPlaybackQueueTracks>[number];
 
 function QueueTrackLabel({ track }: { track: DriveFile }) {
@@ -46,9 +49,14 @@ function QueueList({
   const removeQueuedTrack = usePlayerStore((state) => state.removeQueuedTrack);
   const playQueueEntry = usePlayerStore((state) => state.playQueueEntry);
   const currentRowRef = useRef<HTMLLIElement>(null);
-  const [visibleCount, setVisibleCount] = useState(() =>
-    Math.max(50, tracks.findIndex((track) => track.status === "current") + 21),
-  );
+  // Mount one page even when playback is thousands of tracks into the queue.
+  const [first, setFirst] = useState(() => {
+    const current = tracks.findIndex((track) => track.status === "current");
+    return Math.max(0, current + 1 + UPCOMING_PREVIEW - PAGE_SIZE);
+  });
+  const [end, setEnd] = useState(first + PAGE_SIZE);
+  const start = Math.min(first, Math.max(0, tracks.length - PAGE_SIZE));
+  const visibleEnd = Math.min(end, tracks.length);
 
   // Reveal the current row once on opening; playback changes never pull the
   // list away from a person browsing earlier or later tracks.
@@ -69,13 +77,24 @@ function QueueList({
 
   return tracks.length > 0 ? (
     <>
-      <ol className="flex flex-col gap-1 py-2">
+      {start > 0 ? (
+        <Button
+          variant="ghost"
+          className="min-h-11 w-full"
+          onClick={() => setFirst(Math.max(0, start - PAGE_SIZE))}
+        >
+          Show earlier tracks
+        </Button>
+      ) : null}
+      <ol start={start + 1} className="flex flex-col gap-1 py-2">
         {tracks
-          .slice(0, visibleCount)
+          .slice(start, visibleEnd)
           .map(({ entryId, track, status, removable }, index) => (
             <li
               key={entryId}
               ref={status === "current" ? currentRowRef : undefined}
+              aria-posinset={start + index + 1}
+              aria-setsize={tracks.length}
               data-queue-entry={entryId}
               data-status={status}
               className={cn(
@@ -93,12 +112,12 @@ function QueueList({
               >
                 <span
                   aria-hidden="true"
-                  className="flex w-5 shrink-0 justify-center tabular-nums"
+                  className="flex min-w-5 shrink-0 justify-center text-sm tabular-nums"
                 >
                   {status === "current" ? (
                     <AudioLines className="size-4 shrink-0 stroke-primary" />
                   ) : (
-                    index + 1
+                    start + index + 1
                   )}
                 </span>
                 <QueueTrackLabel track={track} />
@@ -119,11 +138,11 @@ function QueueList({
             </li>
           ))}
       </ol>
-      {tracks.length > visibleCount ? (
+      {tracks.length > visibleEnd ? (
         <Button
           variant="ghost"
           className="min-h-11 w-full"
-          onClick={() => setVisibleCount((count) => count + 50)}
+          onClick={() => setEnd((count) => count + PAGE_SIZE)}
         >
           Show more tracks
         </Button>

@@ -155,6 +155,18 @@ describe("Playback Queue popover", () => {
       await new Promise(requestAnimationFrame);
     });
     expect(scroll.scrollTop).toBe(6648);
+    expect(screen.getAllByRole("listitem")).toHaveLength(50);
+    expect(row).toHaveAttribute("aria-posinset", "121");
+    expect(screen.queryByText("Track 0")).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show earlier tracks" }),
+    );
+    expect(screen.getByText("Track 60")).toBeInTheDocument();
+    expect(screen.getByText("Track 120").closest("li")).toBe(row);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show earlier tracks" }),
+    );
+    expect(screen.getByText("Track 0")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Show more tracks" }),
     ).toBeInTheDocument();

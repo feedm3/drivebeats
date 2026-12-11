@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { assertAppDataIdentity, getAppDataAccount } from "@/db/appdata-control";
 import { AppDataError } from "@/db/appdata-types";
 import {
@@ -46,3 +47,9 @@ export async function getServerAuthSession(
     throw new AppDataError("appdata_control_unavailable");
   }
 }
+
+// The layout and page render in parallel. Share only this render's account
+// lookup. API routes continue to make independent live authorization checks.
+export const getAppRenderSession = cache(() =>
+  getServerAuthSession({ allowIncomplete: true }),
+);

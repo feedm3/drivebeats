@@ -1,5 +1,6 @@
 "use client";
 
+import { FolderOpen } from "lucide-react";
 import { useCachedTrackTags } from "@/hooks/use-cached-track-tags";
 import { resolveTrackMetadata } from "@/lib/track-metadata";
 import { usePlayerStore } from "@/stores/player-store";
@@ -27,57 +28,33 @@ export function TrackInfo({ onNavigateToTrack }: TrackInfoProps) {
     );
   }
 
+  const label = (
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-sm font-semibold">{title}</span>
+      {subtitle ? (
+        <span className="block truncate text-xs text-muted-foreground">
+          {subtitle}
+        </span>
+      ) : null}
+    </span>
+  );
+
+  if (!canNavigate)
+    return <div className="flex min-w-0 flex-1 items-center">{label}</div>;
+
+  const folder = playingFolderStack[playingFolderStack.length - 1];
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
-      <span className="hidden size-8 shrink-0 sm:flex items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <path d="M9 18V5l12-2v13" />
-          <circle cx="6" cy="18" r="3" />
-          <circle cx="18" cy="16" r="3" />
-        </svg>
+    <button
+      type="button"
+      className="group flex min-h-11 w-full min-w-0 flex-1 items-center gap-2 rounded-md text-left hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring active:bg-accent"
+      onClick={onNavigateToTrack}
+      title={`Show in ${folder.name}`}
+      aria-label={`${title}${subtitle ? `, ${subtitle}` : ""} — Show in ${folder.name}`}
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary/20">
+        <FolderOpen aria-hidden="true" className="size-4" />
       </span>
-      {canNavigate ? (
-        <button
-          key={currentTrack.id}
-          type="button"
-          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left animate-in fade-in duration-200 hover:underline sm:min-h-8"
-          onClick={onNavigateToTrack}
-        >
-          <span className="block w-full truncate text-sm font-semibold">
-            {title}
-          </span>
-          {subtitle ? (
-            <span className="block w-full truncate text-xs text-muted-foreground">
-              {subtitle}
-            </span>
-          ) : null}
-        </button>
-      ) : (
-        <div
-          key={currentTrack.id}
-          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center animate-in fade-in duration-200 sm:min-h-8"
-        >
-          <span className="block w-full truncate text-sm font-semibold">
-            {title}
-          </span>
-          {subtitle ? (
-            <span className="block w-full truncate text-xs text-muted-foreground">
-              {subtitle}
-            </span>
-          ) : null}
-        </div>
-      )}
-    </div>
+      {label}
+    </button>
   );
 }

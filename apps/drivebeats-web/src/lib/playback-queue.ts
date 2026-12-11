@@ -11,6 +11,28 @@ export interface PlaybackSequenceEntry extends PlaybackQueueEntry {
   sourceIndex: number | null;
 }
 
+// A shuffle cycle contains each source ID once. Keep the chosen occurrence
+// (and its folder) when a track appears twice. Queue additions stay in place.
+export function orderShuffleSources<T extends PlaybackSequenceEntry>(
+  entries: T[],
+  ids: string[],
+  currentIndex?: number,
+) {
+  const sources = new Map<string, T>();
+  for (const entry of entries) {
+    if (entry.sourceIndex === null) continue;
+    if (entry.sourceIndex === currentIndex || !sources.has(entry.track.id)) {
+      sources.set(entry.track.id, entry);
+    }
+  }
+  const ordered: T[] = [];
+  for (const id of ids) {
+    const entry = sources.get(id);
+    if (entry) ordered.push(entry);
+  }
+  return ordered;
+}
+
 export function createPlaybackSequence(
   playlist: DriveFile[],
   folderStacks: FolderEntry[][],
@@ -33,10 +55,11 @@ export function createPlaybackSequence(
       ...shuffleCycle.remainingIds,
     ]),
   ];
-  const playbackSequence = ids.flatMap((id) => {
-    const entry = sourceEntries.find((item) => item.track.id === id);
-    return entry ? [entry] : [];
-  });
+  const playbackSequence = orderShuffleSources(
+    sourceEntries,
+    ids,
+    currentIndex,
+  );
   return {
     playbackSequence,
     playbackCursor: playbackSequence.findIndex(

@@ -32,6 +32,7 @@ export function VolumeControl() {
       </IconTooltip>
       <Slider
         aria-label="Volume"
+        getAriaValueText={(_, value) => `${Math.round(value * 100)}%`}
         value={[isMuted ? 0 : volume]}
         max={1}
         step={0.01}

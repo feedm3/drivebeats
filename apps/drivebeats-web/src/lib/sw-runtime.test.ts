@@ -1,261 +1,14 @@
-import { Blob as NodeBlob } from "node:buffer";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { createContext, runInContext } from "node:vm";
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-const WORKER_PATH = resolve(process.cwd(), "public/sw.js");
-const SHELL_CACHE_NAME = "drivebeats-shell-v5";
-const IMMUTABLE_ASSET_CACHE_NAME = "drivebeats-assets-v1";
-const OFFLINE_MEDIA_TIMEOUT_MS = 15_000;
-
-type WorkerHandler = (event: unknown) => void;
-type RequestInput = Request | string;
-
-function requestKey(input: RequestInput) {
-  return typeof input === "string" ? input : new URL(input.url).pathname;
-}
-
-function deferred() {
-  let resolvePromise: () => void = () => undefined;
-  const promise = new Promise<void>((resolve) => {
-    resolvePromise = resolve;
-  });
-  return { promise, resolve: resolvePromise };
-}
-
-class RuntimeCache {
-  readonly entries = new Map<string, Response>();
-  putBarrier: Promise<void> | undefined;
-
-  async match(input: RequestInput) {
-    return this.entries.get(requestKey(input))?.clone();
-  }
-
-  async put(input: RequestInput, response: Response) {
-    await this.putBarrier;
-    this.entries.set(requestKey(input), response.clone());
-  }
-
-  async addAll(urls: string[]) {
-    for (const url of urls) {
-      this.entries.set(url, new Response(url));
-    }
-  }
-
-  async keys() {
-    return [...this.entries.keys()].map(
-      (key) => new Request(new URL(key, "https://drivebeats.test")),
-    );
-  }
-
-  async delete(input: RequestInput) {
-    return this.entries.delete(requestKey(input));
-  }
-}
-
-class RuntimeCacheStorage {
-  readonly stores = new Map<string, RuntimeCache>();
-
-  async open(name: string) {
-    let cache = this.stores.get(name);
-    if (!cache) {
-      cache = new RuntimeCache();
-      this.stores.set(name, cache);
-    }
-    return cache;
-  }
-
-  async keys() {
-    return [...this.stores.keys()];
-  }
-
-  async delete(name: string) {
-    return this.stores.delete(name);
-  }
-}
-
-class IndexedDbReadController {
-  readonly close = vi.fn();
-  readonly stores = new Set<string>();
-  readonly createObjectStore = vi.fn((name: string) => {
-    this.stores.add(name);
-  });
-  private openRequest:
-    | {
-        result: unknown;
-        error: Error | null;
-        onsuccess?: () => void;
-        onerror?: () => void;
-        onupgradeneeded?: () => void;
-      }
-    | undefined;
-  private readRequest:
-    | {
-        result: unknown;
-        error: Error | null;
-        onsuccess?: () => void;
-        onerror?: () => void;
-      }
-    | undefined;
-  private transaction:
-    | {
-        error: Error | null;
-        oncomplete?: () => void;
-        onabort?: () => void;
-        onerror?: () => void;
-      }
-    | undefined;
-
-  readonly indexedDb = {
-    open: () => {
-      const request = {
-        result: this.createDatabase(),
-        error: null,
-      };
-      this.openRequest = request;
-      return request;
-    },
-  };
-
-  upgrade() {
-    this.openRequest?.onupgradeneeded?.();
-  }
-
-  completeOpen() {
-    this.openRequest?.onsuccess?.();
-  }
-
-  failOpen(error = new Error("IndexedDB unavailable")) {
-    if (!this.openRequest) {
-      throw new Error("The worker has not opened IndexedDB");
-    }
-    this.openRequest.error = error;
-    this.openRequest.onerror?.();
-  }
-
-  succeedRead(record: unknown) {
-    if (!this.readRequest) {
-      throw new Error("The worker has not started an IndexedDB read");
-    }
-    this.readRequest.result = record;
-    this.readRequest.onsuccess?.();
-  }
-
-  completeTransaction() {
-    this.transaction?.oncomplete?.();
-  }
-
-  private createDatabase() {
-    return {
-      objectStoreNames: {
-        contains: (name: string) => this.stores.has(name),
-      },
-      createObjectStore: this.createObjectStore,
-      close: this.close,
-      transaction: () => {
-        const readRequest = {
-          result: undefined,
-          error: null,
-        };
-        const transaction = {
-          error: null,
-          objectStore: () => ({
-            get: () => readRequest,
-          }),
-        };
-        this.readRequest = readRequest;
-        this.transaction = transaction;
-        return transaction;
-      },
-    };
-  }
-}
-
-interface DispatchedFetch {
-  response: Promise<Response>;
-  lifetimePromises: Promise<unknown>[];
-}
-
-function loadWorker({
-  caches = new RuntimeCacheStorage(),
-  indexedDB = new IndexedDbReadController().indexedDb,
-  fetchImpl = async () => new Response("network"),
-}: {
-  caches?: RuntimeCacheStorage;
-  indexedDB?: { open: () => unknown };
-  fetchImpl?: (request: Request) => Promise<Response>;
-} = {}) {
-  const handlers = new Map<string, WorkerHandler>();
-  const workerGlobal = {
-    addEventListener: (type: string, handler: WorkerHandler) => {
-      handlers.set(type, handler);
-    },
-    clients: { claim: vi.fn(async () => undefined) },
-    location: { origin: "https://drivebeats.test" },
-    skipWaiting: vi.fn(),
-  };
-
-  const context = createContext({
-    Blob: NodeBlob,
-    Headers,
-    Request,
-    Response,
-    URL,
-    caches,
-    clearTimeout,
-    console,
-    fetch: fetchImpl,
-    indexedDB,
-    self: workerGlobal,
-    setTimeout,
-  });
-  runInContext(readFileSync(WORKER_PATH, "utf8"), context, {
-    filename: WORKER_PATH,
-  });
-
-  return {
-    caches,
-    createWorkerBlob(text: string, type: string) {
-      Object.assign(context, { __blobText: text, __blobType: type });
-      const blob = runInContext(
-        "new Blob([__blobText], { type: __blobType })",
-        context,
-      ) as NodeBlob;
-      Reflect.deleteProperty(context, "__blobText");
-      Reflect.deleteProperty(context, "__blobType");
-      return blob;
-    },
-    dispatchFetch(request: Request): DispatchedFetch {
-      const handler = handlers.get("fetch");
-      if (!handler) {
-        throw new Error("The worker did not register a fetch handler");
-      }
-
-      let dispatching = true;
-      let response: Promise<Response> | undefined;
-      const lifetimePromises: Promise<unknown>[] = [];
-      handler({
-        request,
-        respondWith(value: Promise<Response>) {
-          response = Promise.resolve(value);
-        },
-        waitUntil(value: Promise<unknown>) {
-          if (!dispatching) {
-            throw new Error("waitUntil was first called after event dispatch");
-          }
-          lifetimePromises.push(Promise.resolve(value));
-        },
-      });
-      dispatching = false;
-
-      if (!response) {
-        throw new Error("The worker did not call respondWith");
-      }
-      return { response, lifetimePromises };
-    },
-  };
-}
+import {
+  deferred,
+  IMMUTABLE_ASSET_CACHE_NAME,
+  IndexedDbReadController,
+  loadWorker,
+  OFFLINE_MEDIA_TIMEOUT_MS,
+  RuntimeCacheStorage,
+  SHELL_CACHE_NAME,
+} from "./sw-test-runtime";
 
 function observeSettlement(promise: Promise<unknown>) {
   let settled = false;
@@ -523,4 +276,53 @@ describe("actual service-worker offline media", () => {
     expect(rangeResponse.headers.get("Content-Type")).toBe("audio/mpeg");
     expect(await rangeResponse.text()).toBe("2345");
   });
+});
+
+describe("cached media boundaries", () => {
+  it.each(["offline-media", "cached-media"])(
+    "blocks documents and scripts before reading %s",
+    async (prefix) => {
+      const worker = loadWorker();
+      for (const destination of ["document", "script"]) {
+        const request = new Request(`https://drivebeats.test/${prefix}/track`);
+        Object.defineProperty(request, "destination", { value: destination });
+        const { response } = worker.dispatchFetch(request);
+        expect((await response).status).toBe(403);
+      }
+    },
+  );
+
+  it.each([
+    [null, 200, "0123456789"],
+    ["bytes=-3", 206, "789"],
+    ["bytes=8-20", 206, "89"],
+    ["bytes=9-", 206, "9"],
+    ["bytes=10-", 416, ""],
+    ["bytes=1-3,5-7", 416, ""],
+    ["bytes=3-5oops", 416, ""],
+  ] as const)(
+    "serves %s as inert media with the requested bytes",
+    async (range, status, body) => {
+      const worker = loadWorker();
+      const media = await worker.caches.open("drivebeats-media-v1");
+      const url = "https://drivebeats.test/cached-media/track";
+      await media.put(
+        url,
+        new Response("0123456789", {
+          headers: { "Content-Type": "text/html" },
+        }),
+      );
+      const { response } = worker.dispatchFetch(
+        new Request(url, { headers: range ? { Range: range } : {} }),
+      );
+      const result = await response;
+      expect(result.status).toBe(status);
+      expect(result.headers.get("Content-Type")).toBe(
+        "application/octet-stream",
+      );
+      expect(result.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(result.headers.get("Cache-Control")).toBe("no-store");
+      expect(await result.text()).toBe(body);
+    },
+  );
 });

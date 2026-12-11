@@ -383,9 +383,9 @@ export function RequiredAppDataGate({
           <DialogContent className="w-[calc(100%_-_2rem)]">
             <DialogTitle>Start fresh with your collections</DialogTitle>
             <DialogDescription>
-              The migration deadline has passed. Your old playlists and
-              favorites were not moved before the global cutoff and are no
-              longer available. Create them again here. Your music files are
+              You can create playlists and mark favorites in your Library. If
+              you used DriveBeats before the migration, any collections that
+              missed the deadline are no longer available. Your music files are
               unchanged.
             </DialogDescription>
             <Button

@@ -81,7 +81,7 @@ export function PlayerOptionsPopover({ track }: { track: DriveFile | null }) {
               type="button"
               className={cn(POPOVER_MENU_ITEM_CLASS, "min-h-11")}
               aria-pressed={muted}
-              onClick={() => (volume === 0 ? setVolume(0.7) : toggleMute())}
+              onClick={toggleMute}
             >
               {muted ? (
                 <VolumeX aria-hidden="true" className="size-4" />
@@ -94,6 +94,7 @@ export function PlayerOptionsPopover({ track }: { track: DriveFile | null }) {
               <span className="text-xs text-muted-foreground">Volume</span>
               <Slider
                 aria-label="Volume"
+                getAriaValueText={(_, value) => `${Math.round(value * 100)}%`}
                 value={[isMuted ? 0 : volume]}
                 max={1}
                 step={0.01}

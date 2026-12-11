@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { downloadGoogleDriveFileMedia } from "@/lib/google-api";
 import { useAuthStore } from "@/stores/auth-store";
@@ -184,5 +184,40 @@ describe("actual player bar media events", () => {
       audioPermission: "allowed",
       lastPlaybackFailure: null,
     });
+  });
+});
+
+it("leaves shortcuts to forms, dialogs and the browser while keeping player keys available", () => {
+  const { getByRole } = render(
+    <>
+      <PlayerBar />
+      <select aria-label="Search scope" />
+      <div role="dialog" aria-label="Settings" />
+    </>,
+  );
+  act(() =>
+    usePlayerStore.setState({
+      currentTrack: track,
+      duration: 60,
+      currentTime: 15,
+    }),
+  );
+  fireEvent.keyDown(getByRole("combobox"), { key: "ArrowRight" });
+  fireEvent.keyDown(getByRole("dialog"), { key: "ArrowRight" });
+  fireEvent.keyDown(document.body, { key: "ArrowRight", altKey: true });
+  fireEvent.keyDown(document.body, { key: "m", metaKey: true });
+  fireEvent.keyDown(document.body, { key: "m", repeat: true });
+  expect(usePlayerStore.getState()).toMatchObject({
+    currentTime: 15,
+    isMuted: false,
+  });
+  fireEvent.keyDown(document.body, { key: "ArrowRight" });
+  expect(audio.currentTime).toBe(20);
+  act(() => usePlayerStore.getState().setVolume(0));
+  fireEvent.keyDown(document.body, { key: "m" });
+  expect(audio.volume).toBeGreaterThan(0);
+  expect(usePlayerStore.getState()).toMatchObject({
+    volume: audio.volume,
+    isMuted: false,
   });
 });

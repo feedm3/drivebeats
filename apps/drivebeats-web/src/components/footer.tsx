@@ -6,19 +6,23 @@ export function Footer() {
     <footer className="border-t border-border/50 px-4 py-6 text-center text-sm text-muted-foreground">
       {/* Wraps rather than squashing the three links into slivers at 320-390px. */}
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-        <Link href="/privacy-policy" className="hover:underline">
+        <Link
+          href="/privacy-policy"
+          className="inline-flex min-h-11 items-center hover:underline"
+        >
           Privacy Policy
         </Link>
-        <span aria-hidden="true">&middot;</span>
-        <Link href="/imprint" className="hover:underline">
+        <Link
+          href="/imprint"
+          className="inline-flex min-h-11 items-center hover:underline"
+        >
           Imprint
         </Link>
-        <span aria-hidden="true">&middot;</span>
         <a
           href="https://www.dietenberger.me/"
           target="_blank"
           rel="noopener"
-          className="hover:underline"
+          className="inline-flex min-h-11 items-center hover:underline"
         >
           Made by Fabian Dietenberger
         </a>

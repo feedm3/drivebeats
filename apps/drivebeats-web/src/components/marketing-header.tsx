@@ -12,11 +12,11 @@ export function MarketingHeader() {
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-safe-4">
         <Link
           href="/"
-          className="flex items-center gap-2 font-semibold tracking-tight"
+          className="flex min-h-11 items-center gap-2 font-semibold tracking-tight"
         >
           <Image
             src="/web-app-manifest-192x192.png"
-            alt="DriveBeats"
+            alt=""
             width={28}
             height={28}
             className="rounded-md"
@@ -24,7 +24,7 @@ export function MarketingHeader() {
           DriveBeats
         </Link>
         <div className="ml-auto flex items-center gap-2">
-          <SignInButton className="hidden h-9 items-center justify-center rounded-md border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground sm:inline-flex" />
+          <SignInButton className="hidden h-11 items-center justify-center rounded-md border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground sm:inline-flex" />
         </div>
       </div>
     </header>

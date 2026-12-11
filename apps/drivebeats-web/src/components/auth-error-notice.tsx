@@ -24,12 +24,15 @@ export function AuthErrorNotice() {
     return null;
   }
 
-  const message =
-    AUTH_ERROR_MESSAGES[authError] ??
-    "Google sign-in could not be completed. Please try again.";
+  const message = Object.hasOwn(AUTH_ERROR_MESSAGES, authError)
+    ? AUTH_ERROR_MESSAGES[authError]
+    : "Google sign-in could not be completed. Please try again.";
 
   return (
-    <div className="w-full max-w-2xl rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-100">
+    <div
+      role="alert"
+      className="w-full max-w-2xl rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-sm dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-100"
+    >
       {message}
     </div>
   );

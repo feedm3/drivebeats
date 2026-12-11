@@ -96,3 +96,33 @@ describe("player module ownership during Fast Refresh", () => {
     });
   });
 });
+
+it("updates playback progress without rewriting the saved queue", async () => {
+  vi.stubGlobal("Audio", AudioFake);
+  const player = await createRuntime();
+  const audio = player.getState().initAudio();
+  player.setState({ currentTrack: track, playlist: [track], currentIndex: 0 });
+  const writes = vi.spyOn(Storage.prototype, "setItem");
+  const progress: number[] = [];
+  const unsubscribe = player.subscribe((state) =>
+    progress.push(state.currentTime),
+  );
+  player.getState().setDuration(180);
+  player.getState().setIsPlaying(true);
+  player.getState().seek(12);
+  for (let tick = 1; tick <= 40; tick++) {
+    player.getState().setCurrentTime(12 + tick / 4);
+  }
+  unsubscribe();
+  expect(audio.currentTime).toBe(12);
+  expect(progress.slice(-2)).toEqual([21.75, 22]);
+  expect(writes).not.toHaveBeenCalled();
+  player.getState().setVolume(0.4);
+  const restored = await createRuntime();
+  expect(restored.getState()).toMatchObject({
+    playlist: [track],
+    volume: 0.4,
+    currentTime: 0,
+    isPlaying: false,
+  });
+});

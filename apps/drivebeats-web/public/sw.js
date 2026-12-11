@@ -34,7 +34,7 @@
 // bumping the constant is part of the same edit. Skipping the bump makes the
 // incoming worker share the active worker's shell cache again, which is exactly
 // the corruption described above.
-const SHELL_CACHE_VERSION = "v5";
+const SHELL_CACHE_VERSION = "v6";
 const SHELL_CACHE_NAME = `drivebeats-shell-${SHELL_CACHE_VERSION}`;
 // Immutable content-hashed build output. Deliberately NOT generation-scoped:
 // its entries can never conflict across deploys, and keeping them is what makes
@@ -47,10 +47,9 @@ const IMMUTABLE_ASSET_CACHE_NAME = `drivebeats-assets-${IMMUTABLE_ASSET_CACHE_VE
 // worker reads them back to serve /cached-media/* range requests.
 // Keep in sync with SESSION_MEDIA_CACHE_NAME in src/lib/offline-media.ts.
 const SESSION_MEDIA_CACHE_NAME = "drivebeats-media-v1";
-// Caches this worker owns and must never drop on activation. Anything else in
-// Cache Storage is a leftover from an older worker generation and gets cleaned
-// up. The media cache holds the currently playing track, so wiping it would
-// break playback the moment a new worker version activates.
+// Caches this worker owns and must never drop on activation. Other apps on
+// the same origin may also own caches. Only prune the drivebeats- namespace.
+// Deleting session media would interrupt playback during activation.
 const OWNED_CACHE_NAMES = [
   SHELL_CACHE_NAME,
   IMMUTABLE_ASSET_CACHE_NAME,
@@ -261,8 +260,9 @@ function parseRangeHeader(rangeHeader, size) {
     return null;
   }
 
-  const [startPart = "", endPart = ""] = rangeHeader.slice(6).split("-", 2);
-
+  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+  if (!match || size === 0) return "invalid";
+  const [, startPart, endPart] = match;
   if (!startPart && !endPart) {
     return "invalid";
   }
@@ -309,100 +309,51 @@ async function createOfflineTrackResponse(request, fileId) {
     return new Response("Not found", { status: 404 });
   }
 
-  const blob = offlineRecord.blob;
-  const size = blob.size;
-  const type = offlineRecord.mimeType || blob.type || "audio/mpeg";
-  const range = parseRangeHeader(request.headers.get("range"), size);
-
-  if (range === "invalid") {
-    return new Response(null, {
-      status: 416,
-      headers: {
-        "Accept-Ranges": "bytes",
-        "Content-Range": `bytes */${size}`,
-      },
-    });
-  }
-
-  if (range) {
-    const chunk = blob.slice(range.start, range.end + 1, type);
-    return new Response(chunk, {
-      status: 206,
-      headers: {
-        "Accept-Ranges": "bytes",
-        "Cache-Control": "no-store",
-        "Content-Length": String(range.end - range.start + 1),
-        "Content-Range": `bytes ${range.start}-${range.end}/${size}`,
-        "Content-Type": type,
-      },
-    });
-  }
-
-  return new Response(blob, {
-    headers: {
-      "Accept-Ranges": "bytes",
-      "Cache-Control": "no-store",
-      "Content-Length": String(size),
-      "Content-Type": type,
-    },
-  });
+  return mediaResponse(request, offlineRecord.blob, offlineRecord.mimeType);
 }
 
 async function createCachedMediaResponse(request) {
   const mediaCache = await caches.open(SESSION_MEDIA_CACHE_NAME);
   const cachedResponse = await mediaCache.match(request.url);
-  if (!cachedResponse) {
-    return new Response("Not found", { status: 404 });
-  }
+  if (!cachedResponse) return new Response("Not found", { status: 404 });
 
-  const blob = await cachedResponse.blob();
-  const type =
-    cachedResponse.headers.get("Content-Type") || blob.type || "audio/mpeg";
-  const size = Number.parseInt(
-    cachedResponse.headers.get("Content-Length"),
-    10,
+  return mediaResponse(
+    request,
+    await cachedResponse.blob(),
+    cachedResponse.headers.get("Content-Type"),
   );
-  const normalizedBlob =
-    Number.isFinite(size) && size === blob.size
-      ? blob
-      : blob.slice(0, blob.size, type);
-  const range = parseRangeHeader(
-    request.headers.get("range"),
-    normalizedBlob.size,
-  );
+}
 
+// Drive metadata can describe any file type. Serve cached bytes only as media,
+// including when a track was accepted by filename rather than MIME type.
+function mediaResponse(request, blob, mimeType) {
+  const type = (mimeType || blob.type || "").split(";")[0].trim().toLowerCase();
+  const headers = {
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Type": /^audio\/[a-z0-9.+-]+$/.test(type)
+      ? type
+      : "application/octet-stream",
+  };
+  const range = parseRangeHeader(request.headers.get("range"), blob.size);
   if (range === "invalid") {
-    return new Response(null, {
-      status: 416,
-      headers: {
-        "Accept-Ranges": "bytes",
-        "Content-Range": `bytes */${normalizedBlob.size}`,
-      },
-    });
+    headers["Content-Range"] = `bytes */${blob.size}`;
+    return new Response(null, { status: 416, headers });
   }
 
   if (range) {
-    const chunk = normalizedBlob.slice(range.start, range.end + 1, type);
-    return new Response(chunk, {
+    headers["Content-Range"] = `bytes ${range.start}-${range.end}/${blob.size}`;
+    headers["Content-Length"] = String(range.end - range.start + 1);
+    return new Response(blob.slice(range.start, range.end + 1), {
       status: 206,
-      headers: {
-        "Accept-Ranges": "bytes",
-        "Cache-Control": "no-store",
-        "Content-Length": String(range.end - range.start + 1),
-        "Content-Range": `bytes ${range.start}-${range.end}/${normalizedBlob.size}`,
-        "Content-Type": type,
-      },
+      headers,
     });
   }
 
-  return new Response(normalizedBlob, {
-    headers: {
-      "Accept-Ranges": "bytes",
-      "Cache-Control": "no-store",
-      "Content-Length": String(normalizedBlob.size),
-      "Content-Type": type,
-    },
-  });
+  headers["Content-Length"] = String(blob.size);
+  return new Response(blob, { headers });
 }
 
 // Every read goes through a named cache handle on purpose. The global
@@ -493,7 +444,7 @@ self.addEventListener("activate", (event) => {
   // every read switches to it. The browser does not dispatch fetch events to a
   // worker until it reaches `activated`, so no request can observe a
   // half-promoted state. Cleanup then drops previous generations' shell caches
-  // and any other leftovers, while keeping all three owned caches: this
+  // and other DriveBeats leftovers, while keeping all three owned caches: this
   // generation's shell, the cross-generation immutable asset cache (dropping it
   // would leave an offline boot with HTML and no chunks), and the session media
   // cache with the currently playing track. Only then is the immutable asset
@@ -504,7 +455,10 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys.map((key) => {
-            if (OWNED_CACHE_NAMES.includes(key)) {
+            if (
+              !key.startsWith("drivebeats-") ||
+              OWNED_CACHE_NAMES.includes(key)
+            ) {
               return Promise.resolve();
             }
             return caches.delete(key);
@@ -529,7 +483,13 @@ self.addEventListener("message", (event) => {
     event.waitUntil(
       caches
         .keys()
-        .then((keys) => Promise.all(keys.map((key) => caches.delete(key)))),
+        .then((keys) =>
+          Promise.all(
+            keys
+              .filter((key) => key.startsWith("drivebeats-"))
+              .map((key) => caches.delete(key)),
+          ),
+        ),
     );
   }
 });
@@ -542,17 +502,31 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  if (url.pathname.startsWith(OFFLINE_MEDIA_PATH_PREFIX)) {
-    const fileId = decodeURIComponent(
-      url.pathname.slice(OFFLINE_MEDIA_PATH_PREFIX.length),
-    );
-
+  const offlineMedia = url.pathname.startsWith(OFFLINE_MEDIA_PATH_PREFIX);
+  if (offlineMedia || url.pathname.startsWith(SESSION_MEDIA_PATH_PREFIX)) {
+    if (
+      request.mode === "navigate" ||
+      (request.destination &&
+        request.destination !== "audio" &&
+        request.destination !== "video")
+    ) {
+      event.respondWith(new Response(null, { status: 403 }));
+      return;
+    }
+    if (!offlineMedia) {
+      event.respondWith(createCachedMediaResponse(request));
+      return;
+    }
+    let fileId;
+    try {
+      fileId = decodeURIComponent(
+        url.pathname.slice(OFFLINE_MEDIA_PATH_PREFIX.length),
+      );
+    } catch {
+      event.respondWith(new Response(null, { status: 400 }));
+      return;
+    }
     event.respondWith(createOfflineTrackResponse(request, fileId));
-    return;
-  }
-
-  if (url.pathname.startsWith(SESSION_MEDIA_PATH_PREFIX)) {
-    event.respondWith(createCachedMediaResponse(request));
     return;
   }
 

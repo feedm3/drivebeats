@@ -16,7 +16,6 @@ interface AppMobileViewProps {
   mobileTab: "files" | "playlists";
   onFolderNavigate: (folderStack: FolderEntry[]) => void;
   onMobileTabChange: (tab: "files" | "playlists") => void;
-  onPlaylistBack: () => void;
   onSelectMobilePlaylist: (id: string) => void;
 }
 
@@ -28,7 +27,6 @@ export function AppMobileView({
   mobileTab,
   onFolderNavigate,
   onMobileTabChange,
-  onPlaylistBack,
   onSelectMobilePlaylist,
 }: AppMobileViewProps) {
   const playerBarPadding = usePlayerBarPadding();
@@ -45,9 +43,10 @@ export function AppMobileView({
             // now that the iOS tap highlight is gone.
             "flex flex-1 items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors active:bg-accent",
             mobileTab === "files"
-              ? "border-b-2 border-primary text-primary"
+              ? "border-b-2 border-primary bg-primary/5 text-primary"
               : "text-muted-foreground",
           )}
+          aria-pressed={mobileTab === "files"}
           onClick={() => onMobileTabChange("files")}
         >
           <FolderOpen className="size-4" />
@@ -58,9 +57,10 @@ export function AppMobileView({
           className={cn(
             "flex flex-1 items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors active:bg-accent",
             mobileTab === "playlists"
-              ? "border-b-2 border-primary text-primary"
+              ? "border-b-2 border-primary bg-primary/5 text-primary"
               : "text-muted-foreground",
           )}
+          aria-pressed={mobileTab === "playlists"}
           onClick={() => onMobileTabChange("playlists")}
         >
           <ListMusic className="size-4" />
@@ -75,7 +75,10 @@ export function AppMobileView({
             onFolderNavigate={onFolderNavigate}
           />
         ) : mobileCollection ? (
-          <PlaylistView collection={mobileCollection} onBack={onPlaylistBack} />
+          <PlaylistView
+            collection={mobileCollection}
+            onBack={() => onMobileTabChange("playlists")}
+          />
         ) : (
           <div className="h-full overflow-y-auto overscroll-contain px-2 pt-4">
             <PlaylistSection

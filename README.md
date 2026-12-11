@@ -43,9 +43,28 @@ verified host requirements and remaining real-browser acceptance checks.
 
 - Node.js 26 (configured in `mise.toml`) and pnpm (pinned by the root
   `package.json` `packageManager` field; mise reads the same version)
-- A Google Cloud project with the Drive API enabled
+- A Google Cloud project with the Drive and Google Picker APIs enabled
 - OAuth 2.0 credentials (Client ID and Client Secret)
 - A browser API key for Google Picker
+
+### First installation
+
+1. Create a dedicated empty Neon database. From the repository root, run
+   `node db/fresh-install.mjs > drivebeats-install.sql`. This prints SQL only
+   and never opens a database connection. Run the entire file once in the
+   new database’s SQL editor. It refuses a nonempty public schema.
+   The script reuses the historical schema definitions and removes the empty
+   legacy collection tables within the transaction. Existing installations
+   need their own upgrade path. Migration 0014 checks a specific production
+   rollout and cannot be replayed as a general setup step.
+2. Register the web app’s origin and the exact callback URL in your Google
+   OAuth client. For local development use `http://localhost:3000` and
+   `http://localhost:3000/api/auth/callback`. Configure access to the
+   `drive.file` and `drive.appdata` scopes. Use the same Google Cloud
+   project for the client, Picker browser key and project number.
+3. Set the variables below. Generate a unique session secret once with
+   `openssl rand -hex 32` and keep it stable across restarts and deployments.
+   Restrict the public browser key to your own web origins and required APIs.
 
 ### Environment Variables
 
@@ -55,7 +74,7 @@ from this directory when you run the root commands:
 ```env
 GOOGLE_CLIENT_ID=your-client-id
 GOOGLE_CLIENT_SECRET=your-client-secret
-AUTH_SESSION_SECRET=replace-me
+AUTH_SESSION_SECRET=
 DATABASE_URL=postgres://...
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 NEXT_PUBLIC_GOOGLE_API_KEY=your-browser-api-key
@@ -103,6 +122,19 @@ pnpm start
 
 ## Deployment
 
+### Self-hosted Node.js
+
+Use a dedicated HTTPS origin. Set `NEXT_PUBLIC_APP_URL` to that origin without a
+trailing slash and register its `/api/auth/callback` URL with Google. Set all
+`NEXT_PUBLIC_*` values before building and rebuild if they change. Provide the
+server credentials at runtime. Run `pnpm install --frozen-lockfile`,
+`pnpm build` and `pnpm start` from the repository root. Forward the original
+host and HTTPS scheme to Node through your reverse proxy. Keep API and
+`/app` responses out of shared caches. The app needs a running Node server
+and the Neon HTTP driver still requires a Neon-compatible database endpoint.
+
+### Vercel
+
 Deploy to [Vercel](https://vercel.com) with the same environment variables
 configured in your project settings, plus a Neon Postgres database wired
 through `DATABASE_URL`. Set `NEXT_PUBLIC_APP_URL=https://www.drivebeats.app`
@@ -142,7 +174,6 @@ Google may ask for approval again if access was revoked or expired, or if
 DriveBeats no longer has a usable saved token. Existing users must approve the additional app-data scope before normal use. Recovery retries consent
 once, then displays an error rather than looping.
 
-Before deploying this flow, apply `db/migrations/0010_google_oauth_grants.sql`.
 Tokens use AES-256-GCM with an account binding and a dedicated key derived from
 `AUTH_SESSION_SECRET` using HKDF. Keep that secret stable and use a strong random
 value. Rotating it invalidates both browser sessions and saved-token encryption;
@@ -164,10 +195,9 @@ the derived Library Search catalog remain local. Pending saves are not portable
 until Google acknowledges them; saved unchanged tags restore before extraction.
 
 Account identity, encrypted Google grants and synchronization/deletion controls
-remain in Neon. Existing collections migrate once to Drive. The obsolete Neon
-music tables have one global cutoff 30 days after verified production rollout;
-accounts that miss it recreate playlists/favorites. No rollout date is set by
-local implementation. See `docs/research/drive-appdata-handover.md` for rollout gates.
+remain in Neon. New installations start with empty collections. The original
+hosted service retired its legacy collections on 31 October 2026. See the
+[retirement record](docs/operations/retire-neon-collections.md) for details.
 Logout and device clearing preserve remote data. Account deletion fences writers,
 deletes and verifies hidden app data, then removes credentials and local data.
 Revoked access requires reauthorization before cleanup can be attempted. An

@@ -8,12 +8,17 @@ import { cn } from "@/lib/utils";
 function Slider({
   className,
   "aria-label": ariaLabel,
+  getAriaValueText,
   defaultValue,
   value,
   min = 0,
   max = 100,
   ...props
-}: React.ComponentProps<typeof SliderPrimitive.Root>) {
+}: React.ComponentProps<typeof SliderPrimitive.Root> &
+  Pick<
+    React.ComponentProps<typeof SliderPrimitive.Thumb>,
+    "getAriaValueText"
+  >) {
   const _values = React.useMemo(
     () =>
       Array.isArray(value)
@@ -84,6 +89,7 @@ function Slider({
           //    stays exactly on the value and dragging keeps its grab offset.
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
+            getAriaValueText={getAriaValueText}
             getAriaLabel={ariaLabel ? () => ariaLabel : undefined}
             key={thumbKeys[thumbIndex]}
             className="block size-4 shrink-0 rounded-full border border-primary bg-primary shadow-sm opacity-0 group-hover:opacity-100 has-[:focus-visible]:opacity-100 pointer-coarse:opacity-100 pointer-coarse:before:absolute pointer-coarse:before:-inset-3.5 pointer-coarse:before:content-[''] transition-[color,box-shadow,opacity] ring-ring/50 hover:ring-4 has-[:focus-visible]:ring-4 disabled:pointer-events-none disabled:opacity-50"

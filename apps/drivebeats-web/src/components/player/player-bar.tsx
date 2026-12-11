@@ -288,15 +288,7 @@ export function PlayerBar({ onNavigateToTrack }: PlayerBarProps) {
     // backgrounded, so refresh handlers whenever the page resumes.
     const onVisibilityChange = () => {
       if (document.visibilityState !== "visible") return;
-      syncMediaSessionControls();
-      const { isPlaying } = usePlayerStore.getState();
-      if (el.paused && isPlaying) {
-        usePlayerStore.getState().setIsPlaying(false);
-        updateMediaSessionPlaybackState("paused");
-      } else if (!el.paused && !isPlaying) {
-        usePlayerStore.getState().setIsPlaying(true);
-        updateMediaSessionPlaybackState("playing");
-      }
+      onPageShow();
     };
 
     const onPageShow = () => {
@@ -390,14 +382,17 @@ export function PlayerBar({ onNavigateToTrack }: PlayerBarProps) {
 
   // Keyboard shortcuts
   useEffect(() => {
-    const onKeyDown = async (e: KeyboardEvent) => {
-      // Don't capture when typing in inputs
+    const onKeyDown = (e: KeyboardEvent) => {
       if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable) ||
         (e.target instanceof Element &&
           e.target.closest(
-            "button, a, [role='button'], [contenteditable='true'], [data-playback-queue], [data-player-options]",
+            "input, textarea, select, button, a, summary, [role='button'], [role='slider'], [role='menu'], [role='dialog'], [contenteditable='true'], [data-playback-queue], [data-player-options]",
           ))
       )
         return;
@@ -408,7 +403,7 @@ export function PlayerBar({ onNavigateToTrack }: PlayerBarProps) {
       switch (e.key) {
         case " ": {
           e.preventDefault();
-          store.togglePlay();
+          if (!e.repeat) store.togglePlay();
           break;
         }
         case "ArrowLeft": {
@@ -433,7 +428,7 @@ export function PlayerBar({ onNavigateToTrack }: PlayerBarProps) {
         }
         case "m":
         case "M": {
-          store.toggleMute();
+          if (!e.repeat) store.toggleMute();
           break;
         }
       }

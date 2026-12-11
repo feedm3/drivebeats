@@ -37,7 +37,11 @@ const AppMobileView = dynamic(
   },
 );
 
-type ActiveView = "files" | "playlist";
+type MobileTab = "files" | "playlists";
+
+function tabForHistory(state: History["state"]): MobileTab {
+  return state?.activePlaylistId || state?.playlistList ? "playlists" : "files";
+}
 
 interface AppPageClientProps {
   hasServerSession: boolean;
@@ -76,15 +80,11 @@ export function AppPageClient({ hasServerSession }: AppPageClientProps) {
     [libraryTracks],
   );
 
-  const [activeView, setActiveView] = useState<ActiveView>(() => {
-    if (typeof window === "undefined") {
-      return "files";
-    }
-
-    return window.history.state?.activePlaylistId ? "playlist" : "files";
-  });
-  const [mobileTab, setMobileTab] = useState<"files" | "playlists">("files");
-  const [mobilePlaylistId, setMobilePlaylistId] = useState<string | null>(null);
+  const [mobileTab, setMobileTab] = useState<MobileTab>(() =>
+    typeof window === "undefined"
+      ? "files"
+      : tabForHistory(window.history.state),
+  );
   const [fileSearchResetKey, setFileSearchResetKey] = useState(0);
 
   const collections: TrackCollection[] = useMemo(
@@ -109,75 +109,67 @@ export function AppPageClient({ hasServerSession }: AppPageClientProps) {
   const activeCollection =
     collections.find((collection) => collection.id === activePlaylistId) ??
     null;
-  const mobileCollection =
-    collections.find((collection) => collection.id === mobilePlaylistId) ??
-    null;
 
-  const handleFolderNavigate = useCallback((newStack: FolderEntry[]) => {
-    setFolderStack(newStack);
-    window.history.pushState(
-      getHistoryStateWithFolderStack(newStack, null),
-      "",
-    );
-    useFolderTreeStore.getState().expandPath(newStack.slice(0, -1));
-  }, []);
-
-  const handleTreeSelect = useCallback(
-    (path: FolderEntry[]) => {
-      // A repeated selection is still navigation and clears the active search.
-      setFolderStack([...path]);
-      setActivePlaylist(null);
-      setActiveView("files");
-      window.history.pushState(getHistoryStateWithFolderStack(path, null), "");
+  const selectView = useCallback(
+    (tab: MobileTab, playlistId: string | null) => {
+      setMobileTab(tab);
+      if (usePlaylistStore.getState().activePlaylistId !== playlistId) {
+        setActivePlaylist(playlistId);
+      }
     },
     [setActivePlaylist],
+  );
+
+  const handleFolderNavigate = useCallback(
+    (newStack: FolderEntry[]) => {
+      // Even reselecting the same folder should exit a search.
+      setFolderStack([...newStack]);
+      selectView("files", null);
+      window.history.pushState(getHistoryStateWithFolderStack(newStack), "");
+      useFolderTreeStore.getState().expandPath(newStack.slice(0, -1));
+    },
+    [selectView],
   );
 
   const handleNavigateToTrack = useCallback(() => {
     const { playingFolderStack } = usePlayerStore.getState();
-    if (playingFolderStack.length === 0) {
-      return;
-    }
-
-    // Always publish a navigation event, even when the track already belongs
-    // to the Current Folder, so FileBrowser can exit an active search and show
-    // the complete containing folder.
-    setFolderStack([...playingFolderStack]);
+    if (!playingFolderStack.length) return;
     setFileSearchResetKey((key) => key + 1);
-    setActivePlaylist(null);
-    setActiveView("files");
-    window.history.pushState(
-      getHistoryStateWithFolderStack(playingFolderStack, null),
-      "",
-    );
-    useFolderTreeStore.getState().expandPath(playingFolderStack.slice(0, -1));
-  }, [setActivePlaylist]);
+    handleFolderNavigate(playingFolderStack);
+  }, [handleFolderNavigate]);
 
   const handleSelectPlaylist = useCallback(
     (id: string) => {
-      setActivePlaylist(id);
-      setActiveView("playlist");
+      selectView("playlists", id);
       window.history.pushState(
-        getHistoryStateWithFolderStack(folderStackRef.current, id),
+        {
+          ...getHistoryStateWithFolderStack(folderStackRef.current, id),
+          fromPlaylistList: !!window.history.state?.playlistList,
+        },
         "",
       );
     },
-    [setActivePlaylist],
+    [selectView],
   );
 
-  const handleMobileTabChange = useCallback((tab: "files" | "playlists") => {
-    setMobileTab(tab);
-    setMobilePlaylistId(null);
-  }, []);
+  const handleMobileTabChange = useCallback(
+    (tab: MobileTab) => {
+      if (tab === mobileTab && !activePlaylistId) return;
+      if (tab === "playlists" && window.history.state?.fromPlaylistList) {
+        window.history.back();
+        return;
+      }
+      selectView(tab, null);
+      const state = getHistoryStateWithFolderStack(folderStackRef.current);
+      state.playlistList = tab === "playlists";
+      window.history.pushState(state, "");
+    },
+    [activePlaylistId, mobileTab, selectView],
+  );
 
   useEffect(() => {
-    const restoredPlaylistId = window.history.state?.activePlaylistId ?? null;
-    if (restoredPlaylistId) {
-      setActivePlaylist(restoredPlaylistId);
-    }
-  }, [setActivePlaylist]);
-
-  useEffect(() => {
+    const state = window.history.state;
+    selectView(tabForHistory(state), state?.activePlaylistId ?? null);
     if (!window.history.state?.folderStack) {
       window.history.replaceState(
         getHistoryStateWithFolderStack(folderStackRef.current, null),
@@ -195,14 +187,12 @@ export function AppPageClient({ hasServerSession }: AppPageClientProps) {
         setFolderStack(INITIAL_STACK);
       }
 
-      const playlistId: string | null = e.state?.activePlaylistId ?? null;
-      setActivePlaylist(playlistId);
-      setActiveView(playlistId ? "playlist" : "files");
+      selectView(tabForHistory(e.state), e.state?.activePlaylistId ?? null);
     };
 
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [setActivePlaylist]);
+  }, [selectView]);
 
   return (
     <AuthGuard hasServerSession={hasServerSession}>
@@ -216,25 +206,22 @@ export function AppPageClient({ hasServerSession }: AppPageClientProps) {
         <AppDesktopView
           activeCollection={activeCollection}
           activePlaylistId={activePlaylistId}
-          activeView={activeView}
           currentFolderId={currentFolderId}
           fileSearchResetKey={fileSearchResetKey}
           folderStack={folderStack}
           onFolderNavigate={handleFolderNavigate}
-          onSelectFolder={handleTreeSelect}
           onSelectPlaylist={handleSelectPlaylist}
         />
       ) : (
         <AppMobileView
-          activePlaylistId={mobilePlaylistId}
+          activePlaylistId={activePlaylistId}
           fileSearchResetKey={fileSearchResetKey}
           folderStack={folderStack}
-          mobileCollection={mobileCollection}
+          mobileCollection={activeCollection}
           mobileTab={mobileTab}
           onFolderNavigate={handleFolderNavigate}
           onMobileTabChange={handleMobileTabChange}
-          onPlaylistBack={() => setMobilePlaylistId(null)}
-          onSelectMobilePlaylist={setMobilePlaylistId}
+          onSelectMobilePlaylist={handleSelectPlaylist}
         />
       )}
       <PlayerBar onNavigateToTrack={handleNavigateToTrack} />

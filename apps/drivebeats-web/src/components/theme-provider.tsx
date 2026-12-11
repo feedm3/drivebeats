@@ -20,7 +20,12 @@ function getStoredTheme(): Theme {
     return "system";
   }
 
-  const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+  let storedTheme: string | null;
+  try {
+    storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+  } catch {
+    return "system";
+  }
   if (
     storedTheme === "light" ||
     storedTheme === "dark" ||
@@ -105,7 +110,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       theme,
       resolvedTheme,
       setTheme: (nextTheme) => {
-        window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+        try {
+          window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+        } catch {
+          // A blocked or full store should still allow an in-memory preference.
+        }
         setThemeState(nextTheme);
       },
     }),

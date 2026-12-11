@@ -31,6 +31,7 @@ const contentSecurityPolicy = [
 const workspaceRoot = resolve(__dirname, "../..");
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   outputFileTracingRoot: workspaceRoot,
   turbopack: {
     root: workspaceRoot,
@@ -42,6 +43,10 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      {
+        source: "/api/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      },
       {
         source: "/(.*)",
         headers: [

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
-import { getServerAuthSession } from "@/lib/server-auth";
+import { getAppRenderSession } from "@/lib/server-auth";
 
 export const metadata: Metadata = {
   robots: {
@@ -15,7 +15,7 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await getServerAuthSession({ allowIncomplete: true });
+  const session = await getAppRenderSession();
 
   if (!session) {
     redirect("/");

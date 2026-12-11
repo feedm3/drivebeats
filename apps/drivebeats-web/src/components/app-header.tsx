@@ -99,11 +99,11 @@ export function AppHeader() {
       <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between px-safe-4">
         <Link
           href="/app"
-          className="flex items-center gap-2 font-semibold tracking-tight"
+          className="flex min-h-11 items-center gap-2 font-semibold tracking-tight"
         >
           <Image
             src="/web-app-manifest-192x192.png"
-            alt="DriveBeats"
+            alt=""
             width={28}
             height={28}
             className="rounded-md"

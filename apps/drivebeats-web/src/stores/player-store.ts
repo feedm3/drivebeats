@@ -1,5 +1,5 @@
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { create, type StateCreator, type StoreApi } from "zustand";
+import { type PersistOptions, persist } from "zustand/middleware";
 import { googleDriveReadError } from "@/lib/drive-read-error";
 import { downloadGoogleDriveFileMedia } from "@/lib/google-api";
 import { getLocalMetadataAccountId } from "@/lib/metadata-local-account";
@@ -18,6 +18,7 @@ import {
 } from "@/lib/playback-failure";
 import {
   createPlaybackSequence,
+  orderShuffleSources,
   type PlaybackQueueEntry,
   type PlaybackSequenceEntry,
 } from "@/lib/playback-queue";
@@ -529,9 +530,31 @@ if (typeof window !== "undefined") {
   previous?.dispose();
 }
 
+// Even with partialize, persist serializes the whole saved queue on every set.
+// Only audio events can use the transient setter, restricted to unsaved fields.
+type PlaybackProgress = Pick<
+  PlayerState,
+  "currentTime" | "duration" | "isPlaying" | "suppressGlide"
+>;
+
+function persistPlayer<Saved>(
+  initialize: (
+    save: StoreApi<PlayerState>["setState"],
+    get: () => PlayerState,
+    updateProgress: (progress: Partial<PlaybackProgress>) => void,
+  ) => PlayerState,
+  options: PersistOptions<PlayerState, Saved>,
+): StateCreator<PlayerState, [], [["zustand/persist", Saved]]> {
+  return (set, get, api) =>
+    persist<PlayerState, [], [], Saved>(
+      (save) => initialize(save, get, set),
+      options,
+    )(set, get, api);
+}
+
 export const usePlayerStore = create<PlayerState>()(
-  persist(
-    (set, get) => ({
+  persistPlayer(
+    (set, get, updateProgress) => ({
       currentTrack: null,
       pendingTrackId: null,
       playingFolderStack: [],
@@ -1428,7 +1451,7 @@ export const usePlayerStore = create<PlayerState>()(
         const { audio } = get();
         if (audio) {
           audio.currentTime = time;
-          set({ currentTime: time, suppressGlide: true });
+          updateProgress({ currentTime: time, suppressGlide: true });
         }
       },
 
@@ -1443,9 +1466,8 @@ export const usePlayerStore = create<PlayerState>()(
       toggleMute: () => {
         const { audio, isMuted, volume } = get();
         if (!audio) return;
-        if (isMuted) {
-          audio.volume = volume || 0.7;
-          set({ isMuted: false });
+        if (isMuted || volume === 0) {
+          get().setVolume(volume || 0.7);
         } else {
           audio.volume = 0;
           set({ isMuted: true });
@@ -1457,11 +1479,12 @@ export const usePlayerStore = create<PlayerState>()(
           get().cancelPlaybackRequest(true);
         set((s) => {
           const prefix = s.playbackSequence.slice(0, s.playbackCursor + 1);
-          const seenSourceIds = new Set(
+          const playedSourceIds = new Set(
             prefix
               .filter((entry) => entry.sourceIndex !== null)
               .map((entry) => entry.track.id),
           );
+          const seenSourceIds = new Set(playedSourceIds);
           const tail = s.playbackSequence
             .slice(s.playbackCursor + 1)
             .filter((entry) => {
@@ -1479,19 +1502,17 @@ export const usePlayerStore = create<PlayerState>()(
                   : currentEntry?.track.id,
               )
             : null;
-          if (cycle)
-            // Shuffle only the visible future. Entries before the cursor retain
-            // their place even when playback originally started mid-collection.
-            for (const entry of prefix)
-              if (entry.sourceIndex !== null)
-                cycle = consumeShuffleTrack(cycle, entry.track.id);
-          const sourceTail = !s.shuffle
-            ? (cycle?.remainingIds ?? []).flatMap((id) => {
-                const entry = tail.find(
-                  (item) => item.sourceIndex !== null && item.track.id === id,
-                );
-                return entry ? [entry] : [];
-              })
+          if (cycle) {
+            // Consume the prefix in one pass, retaining the current ID first.
+            cycle = {
+              playedIds: [...new Set([...cycle.playedIds, ...playedSourceIds])],
+              remainingIds: cycle.remainingIds.filter(
+                (id) => !playedSourceIds.has(id),
+              ),
+            };
+          }
+          const sourceTail = cycle
+            ? orderShuffleSources(tail, cycle.remainingIds)
             : tail
                 .filter((entry) => entry.sourceIndex !== null)
                 .sort((a, b) => (a.sourceIndex ?? 0) - (b.sourceIndex ?? 0));
@@ -1525,13 +1546,15 @@ export const usePlayerStore = create<PlayerState>()(
       },
 
       setCurrentTime: (t) => {
-        if (!runtimeDisposed) set({ currentTime: t, suppressGlide: false });
+        if (!runtimeDisposed)
+          updateProgress({ currentTime: t, suppressGlide: false });
       },
       setDuration: (d) => {
-        if (!runtimeDisposed) set({ duration: d });
+        if (!runtimeDisposed)
+          updateProgress({ duration: Number.isFinite(d) && d > 0 ? d : 0 });
       },
       setIsPlaying: (p) => {
-        if (!runtimeDisposed) set({ isPlaying: p });
+        if (!runtimeDisposed) updateProgress({ isPlaying: p });
       },
 
       restoreTrack: async () => {

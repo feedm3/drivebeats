@@ -312,14 +312,14 @@ describe("clearLocalData", () => {
     expect(postMessageSpy).toHaveBeenCalledWith("CLEAR_CACHES");
   });
 
-  it("deletes all cache storage entries as fallback", async () => {
+  it("only deletes DriveBeats caches as fallback", async () => {
     const { clearLocalData } = await import("@/lib/clear-local-data");
 
     await clearLocalData();
 
     expect(caches.keys).toHaveBeenCalled();
     expect(caches.delete).toHaveBeenCalledWith("drivebeats-shell-v2");
-    expect(caches.delete).toHaveBeenCalledWith("other");
+    expect(caches.delete).not.toHaveBeenCalledWith("other");
   });
 
   it("continues even if removeAllDownloads fails", async () => {

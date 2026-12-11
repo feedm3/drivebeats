@@ -17,11 +17,15 @@ export function ProgressBar() {
 
   return (
     <div className="flex items-center gap-2">
-      <span className="w-10 text-left tabular-nums text-xs text-muted-foreground">
+      <span className="min-w-10 shrink-0 text-left tabular-nums text-xs text-muted-foreground">
         {formatTime(currentTime)}
       </span>
       <Slider
         aria-label="Playback position"
+        disabled={!duration}
+        getAriaValueText={(_, value) =>
+          `${formatTime(value)} of ${formatTime(duration)}`
+        }
         value={[currentTime]}
         max={duration || 100}
         step={0.1}
@@ -29,7 +33,7 @@ export function ProgressBar() {
         className="group flex-1 progress-smooth"
         data-no-anim={suppressGlide ? "" : undefined}
       />
-      <span className="w-10 text-right tabular-nums text-xs text-muted-foreground">
+      <span className="min-w-10 shrink-0 text-right tabular-nums text-xs text-muted-foreground">
         {formatTime(duration)}
       </span>
     </div>

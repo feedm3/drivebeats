@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
@@ -1465,3 +1466,38 @@ describe("durable app-data coordination against PostgreSQL", () => {
     expect((await late.service.read(late.identity)).envelopes).toHaveLength(1);
   });
 });
+
+it("initializes Drive backup on a new install and refuses to overwrite an existing schema", async () => {
+  const sql = execFileSync(process.execPath, ["../../db/fresh-install.mjs"], {
+    encoding: "utf8",
+  });
+  const db = new PGlite();
+  fixture.db = db;
+  try {
+    await db.exec(sql);
+    expect(await isAppDataLegacySourceAvailable()).toBe(false);
+    const { service, identity } = await ready("new-listener");
+    expect(await service.readCollections(identity)).toMatchObject({
+      source: "drive",
+      migrationVersion: 1,
+    });
+    await expect(db.exec(sql)).rejects.toThrow(
+      "requires an empty public schema",
+    );
+    await db.exec("ROLLBACK");
+    expect(await getAppDataAccount(identity.accountId)).toMatchObject({
+      generation: identity.generation,
+      source: "drive",
+    });
+    expect(
+      (
+        await db.query(
+          "SELECT to_regclass('playlists') AS playlists, to_regclass('track_metadata') AS tags, to_regclass('mcp_grants') AS grants",
+        )
+      ).rows,
+    ).toEqual([{ playlists: null, tags: null, grants: null }]);
+  } finally {
+    await db.close();
+    fixture.db = null;
+  }
+}, 30_000);

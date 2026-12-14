@@ -11,8 +11,7 @@ export const PLAYLIST_TRACK_LIMIT_ERROR =
   "This playlist has reached the 500-song limit.";
 
 export type PlaylistLimitErrorCode =
-  | typeof PLAYLIST_COUNT_LIMIT_CODE
-  | typeof PLAYLIST_TRACK_LIMIT_CODE;
+  typeof PLAYLIST_COUNT_LIMIT_CODE | typeof PLAYLIST_TRACK_LIMIT_CODE;
 
 const PLAYLIST_LIMIT_MESSAGES: Record<PlaylistLimitErrorCode, string> = {
   [PLAYLIST_COUNT_LIMIT_CODE]: PLAYLIST_COUNT_LIMIT_ERROR,

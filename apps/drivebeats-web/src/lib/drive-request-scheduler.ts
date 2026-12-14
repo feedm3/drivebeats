@@ -1,12 +1,7 @@
 import { useAuthStore } from "@/stores/auth-store";
 
 export type DriveRequestPriority =
-  | "playback"
-  | "navigation"
-  | "prefetch"
-  | "visible"
-  | "background"
-  | "offline";
+  "playback" | "navigation" | "prefetch" | "visible" | "background" | "offline";
 
 export interface DriveRequestBudget {
   maxRequests: number;

@@ -2,18 +2,10 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export type OfflineTrackStatus =
-  | "queued"
-  | "downloading"
-  | "downloaded"
-  | "failed"
-  | "updating";
+  "queued" | "downloading" | "downloaded" | "failed" | "updating";
 
 export type OfflineDownloadPhase =
-  | "idle"
-  | "authorizing"
-  | "fetching"
-  | "reading"
-  | "storing";
+  "idle" | "authorizing" | "fetching" | "reading" | "storing";
 
 export type OfflineDownloadErrorCategory =
   | "network"
@@ -29,10 +21,7 @@ export type OfflineDownloadErrorCategory =
   | "unknown";
 
 export type StoragePersistenceStatus =
-  | "unknown"
-  | "granted"
-  | "not-granted"
-  | "unsupported";
+  "unknown" | "granted" | "not-granted" | "unsupported";
 
 export interface OfflineTrackJob {
   status: OfflineTrackStatus;

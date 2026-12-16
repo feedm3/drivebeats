@@ -14,10 +14,13 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { AuthUser } from "@/lib/auth-session";
 import { startOfflineDownloads } from "@/lib/offline-download-manager";
+import { observePlayback } from "@/lib/playback-analytics";
+import { usePlayerStore } from "@/stores/player-store";
 
 interface AppShellProps {
   children: React.ReactNode;
   initialUser: AuthUser | null;
+  playbackListener: string;
   initialAccountGeneration?: string;
   initialGrantedScopes?: string[];
 }
@@ -30,9 +33,18 @@ function ReadyRuntime() {
 export function AppShell({
   children,
   initialUser,
+  playbackListener,
   initialAccountGeneration,
   initialGrantedScopes,
 }: AppShellProps) {
+  // The audio element can survive a temporary unmount of the player UI.
+  const audio = usePlayerStore((state) => state.audio);
+  const accountId = initialUser?.id;
+  useEffect(() => {
+    if (audio && accountId)
+      return observePlayback(audio, accountId, playbackListener);
+  }, [audio, accountId, playbackListener]);
+
   return (
     <>
       <AuthBootstrap initialUser={initialUser} />

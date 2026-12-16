@@ -384,6 +384,8 @@ interface PlayerState {
   lastPlaybackFailure: PlaybackFailure | null;
   audioPermission: "unknown" | "blocked" | "allowed";
   playbackAccountId: string | null;
+  // A fresh selection can reuse the same file. Source retries keep this ID.
+  playbackSelectionId: number;
   duration: number;
   currentTime: number;
   // When true, the progress bar jumps to currentTime without its glide
@@ -571,6 +573,7 @@ export const usePlayerStore = create<PlayerState>()(
       lastPlaybackFailure: null,
       audioPermission: "unknown",
       playbackAccountId: null,
+      playbackSelectionId: 0,
       duration: 0,
       currentTime: 0,
       suppressGlide: false,
@@ -1091,6 +1094,7 @@ export const usePlayerStore = create<PlayerState>()(
                     true,
                   ),
                   currentTrack: track,
+                  playbackSelectionId: requestId,
                   playingFolderStack: queuedEntry.folderStack,
                   queuedPlaybackContext: {
                     entryId: queuedEntry.entryId,
@@ -1140,6 +1144,7 @@ export const usePlayerStore = create<PlayerState>()(
               set({
                 ...sequenceState,
                 currentTrack: track,
+                playbackSelectionId: requestId,
                 queuedPlaybackContext: null,
                 queuedTracks: queuedEntries(
                   sequenceState.playbackSequence,

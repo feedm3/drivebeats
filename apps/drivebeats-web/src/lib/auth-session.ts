@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 
 export const AUTH_SESSION_COOKIE = "auth_session";
 
@@ -34,6 +34,17 @@ function signPayload(payload: string) {
   return createHmac("sha256", getSessionSecret())
     .update(payload)
     .digest("base64url");
+}
+
+export function getPlaybackListenerId(accountId: string) {
+  const key = hkdfSync(
+    "sha256",
+    getSessionSecret(),
+    "drivebeats",
+    "playback-analytics:v1",
+    32,
+  );
+  return createHmac("sha256", key).update(accountId).digest("base64url");
 }
 
 function parseAuthUserPayload(value: unknown) {

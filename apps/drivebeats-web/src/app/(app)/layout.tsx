@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
+import { getPlaybackListenerId } from "@/lib/auth-session";
 import { getAppRenderSession } from "@/lib/server-auth";
 
 export const metadata: Metadata = {
@@ -24,6 +25,7 @@ export default async function AppLayout({
   return (
     <AppShell
       initialUser={session.user ?? null}
+      playbackListener={getPlaybackListenerId(session.user.id)}
       initialAccountGeneration={session.accountGeneration}
       initialGrantedScopes={session.grantedScopes}
     >

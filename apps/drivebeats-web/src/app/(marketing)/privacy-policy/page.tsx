@@ -14,8 +14,8 @@ export default function PrivacyPolicyPage() {
       <div className="mx-auto max-w-2xl space-y-6 text-sm text-muted-foreground">
         <h1 className="text-2xl font-bold text-foreground">Privacy Policy</h1>
         <p>
-          <strong className="text-foreground">Last updated:</strong> October 23,
-          2026
+          <strong className="text-foreground">Last updated:</strong> December
+          16, 2026
         </p>
 
         <h2 className="text-lg font-semibold text-foreground">What we do</h2>
@@ -137,9 +137,15 @@ export default function PrivacyPolicyPage() {
           >
             Vercel Analytics
           </a>{" "}
-          to measure page views, performance and WebMCP usage. WebMCP events
-          include only the tool name, never tool inputs, results or Library
-          content. No personal information is collected.
+          to measure page views, performance, playback and WebMCP usage. WebMCP
+          events include only the tool name, never tool inputs, results or
+          Library content.
+        </p>
+        <p>
+          When a track starts and after 30 seconds of playback, we send Vercel
+          an event with a hashed account identifier. This lets us measure repeat
+          listening across days and devices. These events exclude your email
+          address, Google account ID, track details and Drive file IDs.
         </p>
 
         <h2 className="text-lg font-semibold text-foreground">Data sharing</h2>
